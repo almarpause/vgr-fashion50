@@ -15,7 +15,7 @@ on:
   workflow_dispatch: {}          # lets you run it manually from the Actions tab
 
 permissions:
-  contents: read
+  contents: write           # allow the heartbeat step to commit + push
   pages: write
   id-token: write
 
@@ -54,6 +54,21 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+      # Keep-alive: GitHub auto-disables a scheduled workflow after 60 days with
+      # no *commit* activity (its own cron runs don't count). A tiny daily commit
+      # to a tracked file is real activity, so the schedule never gets disabled.
+      # "[skip ci]" stops this commit from triggering another run (no loop).
+      - name: Heartbeat commit (prevents schedule auto-disable)
+        if: github.event_name == 'schedule'
+        run: |
+          mkdir -p .github
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/heartbeat.txt
+          git config user.name  "VGR"
+          git config user.email "almarpau@gmail.com"
+          git add .github/heartbeat.txt
+          git commit -m "chore: daily heartbeat $(date -u +%F) [skip ci]" || exit 0
+          git push
 
   deploy:
     needs: build
